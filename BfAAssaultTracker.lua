@@ -1,5 +1,5 @@
 --------------------------------------------------------------------------------
--- BfA Assault Tracker v2.0
+-- BfA Assault Tracker v2.1
 --
 -- Based on Vale Assault Tracker by Meleager @ Saurfang OCE:
 -- https://www.curseforge.com/wow/addons/vale-assault-tracker-nzoth-assaults
@@ -24,7 +24,7 @@
 --------------------------------------------------------------------------------
 
 local ADDON_NAME = "BfAAssaultTracker"
-local PREFIX = "|cff80b0ff[BfA Assault Tracker v2.0]|r "
+local PREFIX = "|cff80b0ff[BfA Assault Tracker v2.1]|r "
 
 local PAD_X = 6
 local PAD_Y = 4
