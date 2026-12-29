@@ -49,4 +49,5 @@ Comments explain the code only, not who asked for a change or where files live o
   - set `## Version:` in `BfAAssaultTracker.toc` and the version in the `PREFIX` and header comment of `BfAAssaultTracker.lua` (the packager does not change them);
   - rename the `Unreleased` heading in `CHANGELOG.md` to the new version and add a new empty `Unreleased` heading above it. `CHANGELOG.md` becomes the release notes.
 - Tag only from `main`, after the release commit is merged and the installed folder matches `main`. Then check the Release run on the Actions tab and the zip on the Releases page.
+- After tagging, update `CURSEFORGE.md` by the rules in its "Updating the description at a release" section, and give the maintainer the new text to paste on CurseForge.
 - Files that should not ship to players (agent docs, scripts) go in the `ignore` list in `.pkgmeta`. Do not change `package-as: BfAAssaultTracker`; players extract the zip straight into `Interface\AddOns`.

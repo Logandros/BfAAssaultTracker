@@ -13,4 +13,5 @@ ignore:
   - .pkgmeta
   - AGENTS.md
   - CLAUDE.md
+  - CURSEFORGE.md
   - README.md
