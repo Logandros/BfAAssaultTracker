@@ -337,6 +337,211 @@ local function GetSchedule()
 end
 
 --------------------------------------------------------------------------------
+-- Darkshore warfront rares
+--
+-- Each rare has a hidden tracking quest that is flagged once a character has
+-- used its loot chance. The flag does not clear at the daily or weekly reset;
+-- it clears when control of Darkshore changes hands. Rares fought by both
+-- factions have one quest per faction, so a rare counts as looted if any of
+-- its quests is flagged.
+--
+-- side: who can fight it ("both", "Alliance" or "Horde").
+-- NPC, quest, mount and pet IDs from the RareScanner addon's data tables;
+-- mounts and toys checked against the AllTheThings addon's database.
+-- Faction rares only spawn while that faction controls Darkshore.
+--------------------------------------------------------------------------------
+
+local DARKSHORE_RARES = {
+    { npc = 148787, name = "Alash'anir",              side = "both",     quests = { 54695, 54696 }, mounts = { 166432 } },
+    { npc = 147701, name = "Moxo the Beheader",       side = "Alliance", quests = { 54277 },        mounts = { 166434 } },
+    { npc = 149652, name = "Agathe Wyrmwood",         side = "Alliance", quests = { 54883 },        mounts = { 166438 } },
+    { npc = 149655, name = "Croz Bloodrage",          side = "Alliance", quests = { 54886 },        mounts = { 166437 } },
+    { npc = 148037, name = "Athil Dewfire",           side = "Horde",    quests = { 54431 },        mounts = { 166803 }, pets = { 166449 } },
+    { npc = 149660, name = "Blackpaw",                side = "Horde",    quests = { 54890 },        mounts = { 166428 } },
+    { npc = 149663, name = "Shadowclaw",              side = "Horde",    quests = { 54892 },        mounts = { 166435 } },
+    { npc = 147240, name = "Hydrath",                 side = "both",     quests = { 54227, 54228 }, pets = { 166452 } },
+    { npc = 147241, name = "Cyclarus",                side = "both",     quests = { 54229, 54230 }, pets = { 166448 } },
+    { npc = 147260, name = "Conflagros",              side = "both",     quests = { 54232, 54233 }, pets = { 166451 } },
+    { npc = 147897, name = "Soggoth the Slitherer",   side = "both",     quests = { 54320, 54321 }, pets = { 166454 } },
+    { npc = 147942, name = "Twilight Prophet Graeme", side = "both",     quests = { 54397, 54398 }, pets = { 166455 } },
+    { npc = 147664, name = "Zim'kaga",                side = "Alliance", quests = { 54274 },        pets = { 166453 } },
+    { npc = 149141, name = "Burninator Mark V",       side = "Alliance", quests = { 54768 },        pets = { 166449 }, toys = { 166788 } },
+    { npc = 147758, name = "Onu",                     side = "Horde",    quests = { 54291 },        pets = { 166453 } },
+    { npc = 147261, name = "Granokk",                 side = "both",     quests = { 54234, 54235 } },
+    { npc = 147332, name = "Stonebinder Ssra'vess",   side = "both",     quests = { 54247, 54248 } },
+    { npc = 147708, name = "Athrikus Narassin",       side = "both",     quests = { 54278, 54279 }, toys = { 166784 } },
+    { npc = 147744, name = "Amberclaw",               side = "both",     quests = { 54285, 54286 } },
+    { npc = 147751, name = "Shattershard",            side = "both",     quests = { 54289, 54290 } },
+    { npc = 147966, name = "Aman",                    side = "both",     quests = { 54405, 54406 } },
+    { npc = 147970, name = "Mrggr'marr",              side = "both",     quests = { 54408, 54409 } },
+    { npc = 148025, name = "Commander Ral'esh",       side = "both",     quests = { 54426, 54427 }, toys = { 166787 } },
+    { npc = 148031, name = "Gren Tornfur",            side = "both",     quests = { 54428, 54429 }, toys = { 166785 } },
+    { npc = 149654, name = "Glimmerspine",            side = "both",     quests = { 54884, 54885 } },
+    { npc = 149657, name = "Madfeather",              side = "both",     quests = { 54887, 54888 } },
+    { npc = 149665, name = "Scalefiend",              side = "both",     quests = { 54893, 54894 } },
+    { npc = 147845, name = "Commander Drald",         side = "Alliance", quests = { 54309 },        toys = { 166790 } },
+    { npc = 149659, name = "Orwell Stevenson",        side = "Alliance", quests = { 54889 } },
+    { npc = 147435, name = "Thelar Moonstrike",       side = "Horde",    quests = { 54252 },        toys = { 166790 } },
+    { npc = 148103, name = "Sapper Odette",           side = "Horde",    quests = { 54452 },        toys = { 166788 } },
+    { npc = 149662, name = "Grimhorn",                side = "Horde",    quests = { 54891 } },
+}
+
+local darkshoreScanReady = false
+
+local function ShowDarkshore()
+    local value = DB().showDarkshore
+    if value == nil then
+        return true
+    end
+    return not not value
+end
+
+local function PlayerFaction()
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    if faction == "Alliance" or faction == "Horde" then
+        return faction
+    end
+end
+
+local function CanFight(rare, faction)
+    return rare.side == "both" or faction == nil or rare.side == faction
+end
+
+local function IsQuestDone(questID)
+    if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+        return C_QuestLog.IsQuestFlaggedCompleted(questID) and true or false
+    end
+    return false
+end
+
+local function IsRareLooted(rare)
+    for _, questID in ipairs(rare.quests) do
+        if IsQuestDone(questID) then
+            return true
+        end
+    end
+    return false
+end
+
+local function IsMountOwned(itemID)
+    if not C_MountJournal or not C_MountJournal.GetMountFromItem then
+        return nil
+    end
+    local mountID = C_MountJournal.GetMountFromItem(itemID)
+    if not mountID then
+        return nil
+    end
+    local isCollected = select(11, C_MountJournal.GetMountInfoByID(mountID))
+    return isCollected and true or false
+end
+
+-- Returns collected and limit (for example 1 and 3), or nil if unknown.
+local function PetCount(itemID)
+    if not C_PetJournal or not C_PetJournal.GetPetInfoByItemID then
+        return nil
+    end
+    local speciesID = select(13, C_PetJournal.GetPetInfoByItemID(itemID))
+    if not speciesID then
+        return nil
+    end
+    return C_PetJournal.GetNumCollectedInfo(speciesID)
+end
+
+local function IsToyOwned(itemID)
+    if not PlayerHasToy then
+        return nil
+    end
+    return PlayerHasToy(itemID) and true or false
+end
+
+local function DropOwned(kind, itemID)
+    if kind == "mount" then
+        return IsMountOwned(itemID)
+    elseif kind == "toy" then
+        return IsToyOwned(itemID)
+    end
+    local collected = PetCount(itemID)
+    if collected == nil then
+        return nil
+    end
+    return collected > 0
+end
+
+local function CharacterKey()
+    local name, realm = UnitFullName("player")
+    realm = realm or GetRealmName() or ""
+    return (name or "?") .. "-" .. realm
+end
+
+local function DarkshoreStore()
+    local db = DB()
+    if type(db.darkshore) ~= "table" then
+        db.darkshore = {}
+    end
+    if type(db.darkshore.chars) ~= "table" then
+        db.darkshore.chars = {}
+    end
+    return db.darkshore
+end
+
+-- Compares this character's flags with the last scan. A rare that was looted
+-- before and is lootable now means Darkshore loot has reset.
+local function ScanDarkshore()
+    if not darkshoreScanReady then
+        return
+    end
+    local store = DarkshoreStore()
+    local key = CharacterKey()
+    local previous = store.chars[key]
+    local looted = {}
+    local resetSeen = false
+
+    for _, rare in ipairs(DARKSHORE_RARES) do
+        local done = IsRareLooted(rare)
+        looted[rare.npc] = done or nil
+        if previous and previous.looted and previous.looted[rare.npc] and not done then
+            resetSeen = true
+        end
+    end
+
+    local now = GetServerTime()
+    if resetSeen then
+        -- Several characters may notice the same reset; keep the first sighting.
+        if not store.lastReset or now - store.lastReset > 2 * 86400 then
+            store.previousReset = store.lastReset
+            store.lastReset = now
+        end
+        if ShowDarkshore() then
+            print(PREFIX .. "Darkshore rares are lootable again on this character.")
+        end
+    end
+
+    store.chars[key] = { looted = looted, checked = now }
+end
+
+-- Counts the mount rares this character can fight, and how many are lootable.
+local function DarkshoreMountSummary()
+    local faction = PlayerFaction()
+    local total, lootable = 0, 0
+    for _, rare in ipairs(DARKSHORE_RARES) do
+        if rare.mounts and CanFight(rare, faction) then
+            total = total + 1
+            if not IsRareLooted(rare) then
+                lootable = lootable + 1
+            end
+        end
+    end
+    return lootable, total
+end
+
+local function FormatDate(stamp)
+    if not stamp then
+        return nil
+    end
+    return date("%b %d, %Y", stamp)
+end
+
+--------------------------------------------------------------------------------
 -- Display
 --------------------------------------------------------------------------------
 
@@ -357,45 +562,101 @@ display:SetBackdropColor(0.05, 0.05, 0.07, 0.88)
 display:SetBackdropBorderColor(0.35, 0.55, 0.75, 0.95)
 display:Hide()
 
-display.text = display:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-display.text:SetPoint("TOPLEFT", PAD_X, -PAD_Y)
-display.text:SetJustifyH("CENTER")
-display.text:SetJustifyV("TOP")
+local function NewLine(parent)
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    fs:SetJustifyH("CENTER")
+    fs:SetJustifyV("TOP")
+    return fs
+end
+
+-- Assault schedule text.
+display.text = NewLine(display)
+
+-- Darkshore summary line. A button of its own so a left-click opens the rares
+-- window; drags and right-clicks are passed on to the tracker.
+display.darkshore = CreateFrame("Button", nil, display)
+display.darkshore:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+display.darkshore:RegisterForDrag("LeftButton")
+display.darkshore.text = NewLine(display.darkshore)
+display.darkshore.text:SetPoint("TOPLEFT")
+display.darkshore:SetHighlightTexture("Interface\\Buttons\\WHITE8x8", "ADD")
+display.darkshore:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.08)
+display.darkshore:Hide()
+
+-- Hint text at the bottom.
+display.help = NewLine(display)
+
+local ALL_LINES = { display.text, display.darkshore.text, display.help }
 
 local function ApplyTextScale()
     local scale = TextScale()
     local font, size, flags = GameFontHighlight:GetFont()
-    if font and size then
-        display.text:SetFont(font, math.max(8, math.floor(size * scale + 0.5)), flags)
-    end
-    if display.text.SetSpacing then
-        display.text:SetSpacing(0)
+    for _, fs in ipairs(ALL_LINES) do
+        if font and size then
+            fs:SetFont(font, math.max(8, math.floor(size * scale + 0.5)), flags)
+        end
+        if fs.SetSpacing then
+            fs:SetSpacing(0)
+        end
     end
 
-    display.text:ClearAllPoints()
-    display.text:SetPoint("TOPLEFT", PAD_X, -PAD_Y)
     local alpha = BackgroundAlpha()
     display:SetBackdropColor(0.05, 0.05, 0.07, alpha)
     display:SetBackdropBorderColor(0.35, 0.55, 0.75, alpha)
 end
 
-local function FitFrameToText()
-    local textWidth
-    if display.text.GetUnboundedStringWidth then
-        textWidth = display.text:GetUnboundedStringWidth()
+local function MeasureWidth(fs)
+    local width
+    if fs.GetUnboundedStringWidth then
+        width = fs:GetUnboundedStringWidth()
     end
-    if not textWidth or textWidth < 1 then
-        display.text:SetWidth(4000)
-        textWidth = display.text:GetStringWidth() or 0
+    if not width or width < 1 then
+        fs:SetWidth(4000)
+        width = fs:GetStringWidth() or 0
+    end
+    return math.ceil(width) + 2
+end
+
+-- Stacks the schedule, the Darkshore line and the hint, with a blank line
+-- between them, and sizes the window to the widest one.
+local function FitFrameToText()
+    local blocks = { display.text }
+    if display.darkshore:IsShown() then
+        table.insert(blocks, display.darkshore.text)
+    end
+    if display.help:IsShown() then
+        table.insert(blocks, display.help)
     end
 
-    textWidth = math.ceil(textWidth) + 2
-    display.text:SetWidth(textWidth)
-    local textHeight = display.text:GetStringHeight() or 0
-    if textHeight < 1 then
-        textHeight = 40
+    local width = 0
+    for _, fs in ipairs(blocks) do
+        width = math.max(width, MeasureWidth(fs))
     end
-    display:SetSize(textWidth + (PAD_X * 2), math.ceil(textHeight) + (PAD_Y * 2))
+
+    local _, fontSize = display.text:GetFont()
+    local gap = math.ceil(fontSize or 12)
+    local y = PAD_Y
+    for index, fs in ipairs(blocks) do
+        if index > 1 then
+            y = y + gap
+        end
+        fs:SetWidth(width)
+        local height = math.ceil(fs:GetStringHeight() or 0)
+        if height < 1 then
+            height = gap
+        end
+        if fs == display.darkshore.text then
+            display.darkshore:ClearAllPoints()
+            display.darkshore:SetPoint("TOPLEFT", PAD_X, -y)
+            display.darkshore:SetSize(width, height)
+        else
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", PAD_X, -y)
+        end
+        y = y + height
+    end
+
+    display:SetSize(width + (PAD_X * 2), y + PAD_Y)
 end
 
 local function SavePosition()
@@ -427,19 +688,385 @@ display:SetScript("OnDragStop", function(self)
 end)
 
 local OpenSettings
+local ToggleDarkshorePopup
 
-display:SetScript("OnMouseUp", function(self, button)
-    if button ~= "RightButton" then
-        return
-    end
+local function HandleRightClick()
     if IsControlKeyDown() then
-        self:Hide()
+        display:Hide()
         DB().hidden = true
         print(PREFIX .. "Hidden. /bfaat show to bring it back.")
         return
     end
     OpenSettings()
+end
+
+display:SetScript("OnMouseUp", function(_, button)
+    if button == "RightButton" then
+        HandleRightClick()
+    end
 end)
+
+local darkshoreDragged = false
+
+display.darkshore:SetScript("OnDragStart", function()
+    darkshoreDragged = true
+    display:StartMoving()
+end)
+
+display.darkshore:SetScript("OnDragStop", function()
+    display:StopMovingOrSizing()
+    SavePosition()
+end)
+
+display.darkshore:SetScript("OnClick", function(_, button)
+    if darkshoreDragged then
+        darkshoreDragged = false
+        return
+    end
+    if button == "RightButton" then
+        HandleRightClick()
+    else
+        ToggleDarkshorePopup()
+    end
+end)
+
+display.darkshore:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Darkshore rares")
+    GameTooltip:AddLine("Click to see every rare and whether this character can still loot it.", 1, 1, 1, true)
+    GameTooltip:Show()
+end)
+
+display.darkshore:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+end)
+
+--------------------------------------------------------------------------------
+-- Darkshore rares window
+--------------------------------------------------------------------------------
+
+local ROW_HEIGHT = 20
+local POPUP_WIDTH = 470
+
+local popup = CreateFrame("Frame", "BfAAssaultTrackerDarkshore", UIParent, "BackdropTemplate")
+popup:SetSize(POPUP_WIDTH, 200)
+popup:SetPoint("CENTER")
+popup:SetFrameStrata("DIALOG")
+popup:SetClampedToScreen(true)
+popup:SetMovable(true)
+popup:EnableMouse(true)
+popup:RegisterForDrag("LeftButton")
+popup:SetScript("OnDragStart", popup.StartMoving)
+popup:SetScript("OnDragStop", popup.StopMovingOrSizing)
+popup:SetBackdrop({
+    bgFile = "Interface\\Buttons\\WHITE8x8",
+    edgeFile = "Interface\\Buttons\\WHITE8x8",
+    edgeSize = 1,
+})
+popup:SetBackdropColor(0.05, 0.05, 0.07, 0.95)
+popup:SetBackdropBorderColor(0.35, 0.55, 0.75, 1)
+popup:Hide()
+-- Closes with Escape like other windows.
+table.insert(UISpecialFrames, "BfAAssaultTrackerDarkshore")
+
+popup.title = popup:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+popup.title:SetPoint("TOPLEFT", 12, -10)
+popup.title:SetText("|cff00bfffDarkshore rares|r")
+
+popup.subtitle = popup:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+popup.subtitle:SetPoint("TOPLEFT", popup.title, "BOTTOMLEFT", 0, -4)
+
+popup.close = CreateFrame("Button", nil, popup, "UIPanelCloseButton")
+popup.close:SetPoint("TOPRIGHT", 2, 2)
+
+local function NewCheck(label, key, anchorTo, x)
+    local check = CreateFrame("CheckButton", nil, popup, "UICheckButtonTemplate")
+    check:SetSize(22, 22)
+    check:SetPoint("TOPLEFT", anchorTo, "BOTTOMLEFT", x or 0, -6)
+    check.label = check:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    check.label:SetPoint("LEFT", check, "RIGHT", 2, 0)
+    check.label:SetText(label)
+    check:SetScript("OnClick", function(self)
+        DB()[key] = self:GetChecked() and true or false
+        if popup:IsShown() then
+            popup:Refresh()
+        end
+    end)
+    return check
+end
+
+popup.showAll = NewCheck("Show rares with no mount, pet or toy", "darkshoreShowAll", popup.subtitle, -4)
+popup.hideCollected = NewCheck("Hide collected", "darkshoreHideCollected", popup.subtitle, 230)
+
+popup.header = CreateFrame("Frame", nil, popup)
+popup.header:SetPoint("TOPLEFT", 12, -84)
+popup.header:SetSize(POPUP_WIDTH - 24, ROW_HEIGHT)
+
+-- Starting column positions; Refresh widens them to fit the longest text.
+local COLUMN_RARE, COLUMN_DROP, COLUMN_STATUS = 0, 170, 360
+local COLUMN_GAP = 16
+local ICON_SPACE = 20
+
+local function HeaderText(x, text)
+    local fs = popup.header:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    fs:SetPoint("LEFT", x, 0)
+    fs:SetText(text)
+    return fs
+end
+popup.headerRare = HeaderText(COLUMN_RARE, "Rare")
+popup.headerDrop = HeaderText(COLUMN_DROP, "Drop")
+popup.headerStatus = HeaderText(COLUMN_STATUS, "This character")
+
+popup.footer = popup:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+popup.footer:SetJustifyH("LEFT")
+popup.footer:SetWidth(POPUP_WIDTH - 24)
+
+popup.rows = {}
+
+local function GetRow(index)
+    local row = popup.rows[index]
+    if row then
+        return row
+    end
+
+    row = CreateFrame("Frame", nil, popup)
+    row:SetSize(POPUP_WIDTH - 24, ROW_HEIGHT)
+
+    row.section = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    row.section:SetPoint("LEFT", 0, 0)
+
+    row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.name:SetPoint("LEFT", COLUMN_RARE, 0)
+    row.name:SetJustifyH("LEFT")
+    row.name:SetWordWrap(false)
+
+    -- Drop icon and name; hovering shows the item tooltip.
+    row.drop = CreateFrame("Frame", nil, row)
+    row.drop:SetPoint("LEFT", COLUMN_DROP, 0)
+    row.drop:SetSize(COLUMN_STATUS - COLUMN_DROP - 6, ROW_HEIGHT)
+    row.drop:EnableMouse(true)
+    row.drop.icon = row.drop:CreateTexture(nil, "ARTWORK")
+    row.drop.icon:SetSize(16, 16)
+    row.drop.icon:SetPoint("LEFT")
+    row.drop.text = row.drop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.drop.text:SetPoint("LEFT", row.drop.icon, "RIGHT", 4, 0)
+    row.drop.text:SetJustifyH("LEFT")
+    row.drop.text:SetWordWrap(false)
+    row.drop:SetScript("OnEnter", function(self)
+        if self.itemID then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetItemByID(self.itemID)
+            GameTooltip:Show()
+        end
+    end)
+    row.drop:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+
+    row.status = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.status:SetPoint("LEFT", COLUMN_STATUS, 0)
+
+    popup.rows[index] = row
+    return row
+end
+
+local function ItemName(itemID)
+    local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)
+    if not name and GetItemInfo then
+        name = GetItemInfo(itemID)
+    end
+    return name or ("Item " .. itemID)
+end
+
+local function ItemIcon(itemID)
+    if C_Item and C_Item.GetItemIconByID then
+        return C_Item.GetItemIconByID(itemID)
+    end
+    return select(5, GetItemInfoInstant(itemID))
+end
+
+local function DropLabel(kind, itemID)
+    local name = ItemName(itemID)
+    if kind == "mount" or kind == "toy" then
+        local owned = DropOwned(kind, itemID)
+        if owned then
+            return name .. " |cff3fe04f(owned)|r", true
+        end
+        return name, false
+    end
+    local collected, limit = PetCount(itemID)
+    if collected then
+        local color = (collected > 0) and "|cff3fe04f" or GRAY
+        return name .. " " .. color .. "(" .. collected .. "/" .. (limit or 3) .. ")|r", collected > 0
+    end
+    return name, false
+end
+
+-- One entry per drop, so a rare with two mounts gets two rows.
+local function BuildEntries()
+    local faction = PlayerFaction()
+    local showAll = DB().darkshoreShowAll
+    local hideCollected = DB().darkshoreHideCollected
+    local sections = {
+        { title = "Mounts", entries = {} },
+        { title = "Pets", entries = {} },
+        { title = "Toys", entries = {} },
+        { title = "Other rares", entries = {} },
+    }
+
+    for _, rare in ipairs(DARKSHORE_RARES) do
+        if CanFight(rare, faction) then
+            local looted = IsRareLooted(rare)
+            local hasDrop = false
+            for _, pair in ipairs({ { "mount", rare.mounts, 1 }, { "pet", rare.pets, 2 }, { "toy", rare.toys, 3 } }) do
+                local kind, items, slot = pair[1], pair[2], pair[3]
+                for _, itemID in ipairs(items or {}) do
+                    hasDrop = true
+                    if not (hideCollected and DropOwned(kind, itemID)) then
+                        table.insert(sections[slot].entries, { rare = rare, kind = kind, itemID = itemID, looted = looted })
+                    end
+                end
+            end
+            if not hasDrop and showAll then
+                table.insert(sections[4].entries, { rare = rare, looted = looted })
+            end
+        end
+    end
+    return sections
+end
+
+function popup:Refresh()
+    local faction = PlayerFaction()
+    self.subtitle:SetText((faction and (faction .. " rares") or "All rares") .. "  |cff888888for|r  " .. (UnitName("player") or ""))
+    self.showAll:SetChecked(DB().darkshoreShowAll and true or false)
+    self.hideCollected:SetChecked(DB().darkshoreHideCollected and true or false)
+
+    for _, row in ipairs(self.rows) do
+        row:Hide()
+    end
+
+    local index = 0
+    local y = 84 + ROW_HEIGHT
+    for _, section in ipairs(BuildEntries()) do
+        if #section.entries > 0 then
+            index = index + 1
+            local head = GetRow(index)
+            head:SetPoint("TOPLEFT", 12, -y)
+            head.section:SetText(section.title)
+            head.section:Show()
+            head.name:SetText("")
+            head.drop:Hide()
+            head.status:SetText("")
+            head:Show()
+            y = y + ROW_HEIGHT
+
+            for _, entry in ipairs(section.entries) do
+                index = index + 1
+                local row = GetRow(index)
+                row:SetPoint("TOPLEFT", 12, -y)
+                row.section:Hide()
+                row.name:SetText(entry.rare.name)
+                if entry.itemID then
+                    local label = DropLabel(entry.kind, entry.itemID)
+                    row.drop.itemID = entry.itemID
+                    row.drop.icon:SetTexture(ItemIcon(entry.itemID))
+                    row.drop.text:SetText(label)
+                    row.drop:Show()
+                else
+                    row.drop.itemID = nil
+                    row.drop:Hide()
+                end
+                if entry.looted then
+                    row.status:SetText("|cffff5a5aLooted|r")
+                else
+                    row.status:SetText("|cff3fe04fLootable|r")
+                end
+                row:Show()
+                y = y + ROW_HEIGHT
+            end
+        end
+    end
+
+    if index == 0 then
+        index = 1
+        local row = GetRow(1)
+        row:SetPoint("TOPLEFT", 12, -y)
+        row.section:Hide()
+        row.drop:Hide()
+        row.name:SetText(GRAY .. "Nothing left to collect here." .. ENDC)
+        row.status:SetText("")
+        row:Show()
+        y = y + ROW_HEIGHT
+    end
+
+    -- Size the columns to the longest rare name and drop name so nothing is cut off.
+    local function TextWidth(fs)
+        local text = fs:GetText()
+        if not text or text == "" then
+            return 0
+        end
+        local width = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+        return math.ceil(width or 0)
+    end
+
+    local nameWidth = TextWidth(self.headerRare)
+    local dropWidth = TextWidth(self.headerDrop)
+    local statusWidth = TextWidth(self.headerStatus)
+    for i = 1, index do
+        local row = self.rows[i]
+        nameWidth = math.max(nameWidth, TextWidth(row.name))
+        if row.drop:IsShown() then
+            dropWidth = math.max(dropWidth, ICON_SPACE + TextWidth(row.drop.text))
+        end
+        statusWidth = math.max(statusWidth, TextWidth(row.status))
+    end
+
+    local dropX = nameWidth + COLUMN_GAP
+    local statusX = dropX + dropWidth + COLUMN_GAP
+    local innerWidth = math.max(POPUP_WIDTH - 24, statusX + statusWidth)
+    self:SetWidth(innerWidth + 24)
+    self.header:SetWidth(innerWidth)
+    self.headerDrop:SetPoint("LEFT", dropX, 0)
+    self.headerStatus:SetPoint("LEFT", statusX, 0)
+    for i = 1, index do
+        local row = self.rows[i]
+        row:SetWidth(innerWidth)
+        row.drop:SetPoint("LEFT", dropX, 0)
+        row.drop:SetWidth(dropWidth)
+        row.status:SetPoint("LEFT", statusX, 0)
+    end
+
+    local store = DarkshoreStore()
+    local note = "Loot comes back when Darkshore changes hands, not at the daily or weekly reset.\nRares for one faction only spawn while that faction controls Darkshore."
+    local last = FormatDate(store.lastReset)
+    if last then
+        note = note .. "\nLast reset seen: " .. WHITE .. last .. ENDC
+        local before = FormatDate(store.previousReset)
+        if before then
+            local days = math.floor((store.lastReset - store.previousReset) / 86400 + 0.5)
+            note = note .. "  (the one before: " .. before .. ", " .. days .. " days earlier)"
+        end
+    else
+        note = note .. "\nLast reset seen: not yet. The tracker notes the date when it sees one."
+    end
+    self.footer:SetWidth(innerWidth)
+    self.footer:SetText(note)
+    self.footer:ClearAllPoints()
+    self.footer:SetPoint("TOPLEFT", 12, -(y + 8))
+    self:SetHeight(y + 16 + (self.footer:GetStringHeight() or 24) + 8)
+end
+
+popup:SetScript("OnShow", function(self)
+    self:Refresh()
+end)
+
+function ToggleDarkshorePopup()
+    if popup:IsShown() then
+        popup:Hide()
+    else
+        popup:Show()
+    end
+end
 
 local function UpdateDisplay()
     if not ready then
@@ -461,8 +1088,10 @@ local function UpdateDisplay()
         BLUE .. QUEST[schedule.minorID] .. ENDC,
     }
 
+    -- Split over two lines: this is the widest line and sets the window width.
     if schedule.half == 0 then
-        table.insert(lines, BLUE .. "Next: " .. LABEL[schedule.upcomingMinorID] .. " in " .. FormatTime(schedule.halfRemaining) .. ENDC)
+        table.insert(lines, BLUE .. "Next: " .. LABEL[schedule.upcomingMinorID] .. ENDC)
+        table.insert(lines, BLUE .. "in " .. FormatTime(schedule.halfRemaining) .. ENDC)
     else
         table.insert(lines, BLUE .. "Ends in " .. FormatTime(schedule.halfRemaining) .. ENDC)
     end
@@ -478,14 +1107,29 @@ local function UpdateDisplay()
         table.insert(lines, WHITE .. ZONE_NAME[schedule.nextMinorZone] .. ENDC .. " - " .. BLUE .. SHORT[schedule.nextFirstID] .. ", then " .. SHORT[schedule.nextSecondID] .. ENDC)
     end
 
+    if ShowDarkshore() then
+        local lootable, total = DarkshoreMountSummary()
+        local color = (lootable > 0) and "|cff3fe04f" or "|cffff5a5a"
+        display.darkshore.text:SetText(GRAY .. "Darkshore" .. ENDC .. "  " .. WHITE .. "mount rares " .. ENDC .. color .. lootable .. ENDC .. WHITE .. " / " .. total .. " lootable" .. ENDC)
+        display.darkshore:Show()
+    else
+        display.darkshore:Hide()
+    end
+
     if ShowHelpText() then
-        table.insert(lines, "")
-        table.insert(lines, DIM .. "Drag to move  |  Right-click for settings  |  Ctrl-right-click to hide" .. ENDC)
+        display.help:SetText(DIM .. "Drag to move  |  Right-click for settings\nCtrl-right-click to hide" .. ENDC)
+        display.help:Show()
+    else
+        display.help:Hide()
     end
 
     ApplyTextScale()
     display.text:SetText(table.concat(lines, "\n"))
     FitFrameToText()
+
+    if popup:IsShown() then
+        popup:Refresh()
+    end
 end
 
 display:SetScript("OnShow", UpdateDisplay)
@@ -539,6 +1183,11 @@ local function RegisterSettings()
     nextWeekSetting:SetValueChangedCallback(OnSettingChanged)
     Settings.CreateCheckbox(category, nextWeekSetting, "Shows next week's major and minor assaults.")
 
+    local darkshoreDefault = true
+    local darkshoreSetting = Settings.RegisterAddOnSetting(category, "BfAAssaultTracker_ShowDarkshore", "showDarkshore", db, type(darkshoreDefault), "Show Darkshore Rares", darkshoreDefault)
+    darkshoreSetting:SetValueChangedCallback(OnSettingChanged)
+    Settings.CreateCheckbox(category, darkshoreSetting, "Shows how many Darkshore mount rares this character can still loot. Click the line for the full list.")
+
     local helpDefault = true
     local helpSetting = Settings.RegisterAddOnSetting(category, "BfAAssaultTracker_ShowHelpText", "showHelpText", db, type(helpDefault), "Show Help Text", helpDefault)
     helpSetting:SetValueChangedCallback(OnSettingChanged)
@@ -565,8 +1214,40 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+frame:RegisterEvent("LOOT_CLOSED")
+frame:RegisterEvent("NEW_MOUNT_ADDED")
+frame:RegisterEvent("NEW_PET_ADDED")
+frame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+
+local function ScanAndUpdate()
+    ScanDarkshore()
+    UpdateDisplay()
+end
 
 frame:SetScript("OnEvent", function(_, event, arg1)
+    if event == "GET_ITEM_INFO_RECEIVED" then
+        -- Item names arrive from the server a moment after first use.
+        if popup:IsShown() then
+            popup:Refresh()
+        end
+        return
+    end
+
+    if event == "LOOT_CLOSED" then
+        -- The tracking quest is flagged just after the loot window closes.
+        C_Timer.After(2, ScanAndUpdate)
+        return
+    end
+
+    if event == "PLAYER_ENTERING_WORLD" and not darkshoreScanReady then
+        -- Give quest data a few seconds to load before comparing flags, so a
+        -- late load is not mistaken for a Darkshore reset.
+        C_Timer.After(5, function()
+            darkshoreScanReady = true
+            ScanAndUpdate()
+        end)
+    end
+
     if event == "ADDON_LOADED" then
         if arg1 == ADDON_NAME then
             RestorePosition()
@@ -589,7 +1270,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     UpdateDisplay()
 end)
 
-C_Timer.NewTicker(30, UpdateDisplay)
+C_Timer.NewTicker(30, ScanAndUpdate)
 
 --------------------------------------------------------------------------------
 -- Slash commands
@@ -615,6 +1296,7 @@ local function PrintHelp()
     print("  /bfaat hide")
     print("  /bfaat toggle")
     print("  /bfaat reset    (move the window back to center)")
+    print("  /bfaat darkshore    (open the Darkshore rares window)")
     print("  /bfaat debug")
     print("  /bfaat phase <0-3>    (force this week's cycle slot if the names are wrong)")
     print("  /bfaat phase reset")
@@ -636,6 +1318,20 @@ local function PrintDebug()
     else
         print("  Threat quests: none")
     end
+
+    local lootable, total = DarkshoreMountSummary()
+    local store = DarkshoreStore()
+    print("  Faction: " .. tostring(PlayerFaction()) .. "  Darkshore mount rares lootable: " .. lootable .. "/" .. total)
+    print("  Darkshore last reset seen: " .. tostring(FormatDate(store.lastReset)) .. "  before that: " .. tostring(FormatDate(store.previousReset)))
+    local flagged = {}
+    for _, rare in ipairs(DARKSHORE_RARES) do
+        for _, questID in ipairs(rare.quests) do
+            if IsQuestDone(questID) then
+                table.insert(flagged, rare.name .. " (" .. questID .. ")")
+            end
+        end
+    end
+    print("  Darkshore looted: " .. (#flagged > 0 and table.concat(flagged, ", ") or "none"))
 end
 
 SLASH_BFAAT1 = "/bfaat"
@@ -662,6 +1358,8 @@ SlashCmdList["BFAAT"] = function(msg)
         display:SetPoint("CENTER", UIParent, "CENTER", 0, 180)
         ShowDisplay()
         print(PREFIX .. "Position reset.")
+    elseif msg == "darkshore" or msg == "ds" then
+        ToggleDarkshorePopup()
     elseif msg == "debug" then
         PrintDebug()
     elseif msg == "phase reset" then
