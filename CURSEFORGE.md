@@ -1,6 +1,6 @@
 # CurseForge project page (BfA Assault Tracker)
 
-Text to paste into the CurseForge project page. Not shipped in the addon zip (listed in `.pkgmeta`).
+Text to paste into the CurseForge project page: https://www.curseforge.com/wow/addons/bfa-assault-tracker (project ID 1819305). Not shipped in the addon zip (listed in `.pkgmeta`).
 
 **Version:** v2.1
 
