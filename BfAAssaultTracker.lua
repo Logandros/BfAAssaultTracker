@@ -346,7 +346,9 @@ end
 -- its quests is flagged.
 --
 -- side: who can fight it ("both", "Alliance" or "Horde").
--- NPC, quest and drop item IDs from the RareScanner addon's data tables.
+-- NPC, quest, mount and pet IDs from the RareScanner addon's data tables;
+-- mounts and toys checked against the AllTheThings addon's database.
+-- Faction rares only spawn while that faction controls Darkshore.
 --------------------------------------------------------------------------------
 
 local DARKSHORE_RARES = {
@@ -355,32 +357,32 @@ local DARKSHORE_RARES = {
     { npc = 149652, name = "Agathe Wyrmwood",         side = "Alliance", quests = { 54883 },        mounts = { 166438 } },
     { npc = 149655, name = "Croz Bloodrage",          side = "Alliance", quests = { 54886 },        mounts = { 166437 } },
     { npc = 148037, name = "Athil Dewfire",           side = "Horde",    quests = { 54431 },        mounts = { 166803 }, pets = { 166449 } },
-    { npc = 149660, name = "Blackpaw",                side = "Horde",    quests = { 54890 },        mounts = { 166428, 166438 } },
-    { npc = 149663, name = "Shadowclaw",              side = "Horde",    quests = { 54892 },        mounts = { 166435, 166437 } },
+    { npc = 149660, name = "Blackpaw",                side = "Horde",    quests = { 54890 },        mounts = { 166428 } },
+    { npc = 149663, name = "Shadowclaw",              side = "Horde",    quests = { 54892 },        mounts = { 166435 } },
     { npc = 147240, name = "Hydrath",                 side = "both",     quests = { 54227, 54228 }, pets = { 166452 } },
     { npc = 147241, name = "Cyclarus",                side = "both",     quests = { 54229, 54230 }, pets = { 166448 } },
     { npc = 147260, name = "Conflagros",              side = "both",     quests = { 54232, 54233 }, pets = { 166451 } },
     { npc = 147897, name = "Soggoth the Slitherer",   side = "both",     quests = { 54320, 54321 }, pets = { 166454 } },
     { npc = 147942, name = "Twilight Prophet Graeme", side = "both",     quests = { 54397, 54398 }, pets = { 166455 } },
     { npc = 147664, name = "Zim'kaga",                side = "Alliance", quests = { 54274 },        pets = { 166453 } },
-    { npc = 149141, name = "Burninator Mark V",       side = "Alliance", quests = { 54768 },        pets = { 166449 } },
+    { npc = 149141, name = "Burninator Mark V",       side = "Alliance", quests = { 54768 },        pets = { 166449 }, toys = { 166788 } },
     { npc = 147758, name = "Onu",                     side = "Horde",    quests = { 54291 },        pets = { 166453 } },
     { npc = 147261, name = "Granokk",                 side = "both",     quests = { 54234, 54235 } },
     { npc = 147332, name = "Stonebinder Ssra'vess",   side = "both",     quests = { 54247, 54248 } },
-    { npc = 147708, name = "Athrikus Narassin",       side = "both",     quests = { 54278, 54279 } },
+    { npc = 147708, name = "Athrikus Narassin",       side = "both",     quests = { 54278, 54279 }, toys = { 166784 } },
     { npc = 147744, name = "Amberclaw",               side = "both",     quests = { 54285, 54286 } },
     { npc = 147751, name = "Shattershard",            side = "both",     quests = { 54289, 54290 } },
     { npc = 147966, name = "Aman",                    side = "both",     quests = { 54405, 54406 } },
     { npc = 147970, name = "Mrggr'marr",              side = "both",     quests = { 54408, 54409 } },
-    { npc = 148025, name = "Commander Ral'esh",       side = "both",     quests = { 54426, 54427 } },
-    { npc = 148031, name = "Gren Tornfur",            side = "both",     quests = { 54428, 54429 } },
+    { npc = 148025, name = "Commander Ral'esh",       side = "both",     quests = { 54426, 54427 }, toys = { 166787 } },
+    { npc = 148031, name = "Gren Tornfur",            side = "both",     quests = { 54428, 54429 }, toys = { 166785 } },
     { npc = 149654, name = "Glimmerspine",            side = "both",     quests = { 54884, 54885 } },
     { npc = 149657, name = "Madfeather",              side = "both",     quests = { 54887, 54888 } },
     { npc = 149665, name = "Scalefiend",              side = "both",     quests = { 54893, 54894 } },
-    { npc = 147845, name = "Commander Drald",         side = "Alliance", quests = { 54309 } },
+    { npc = 147845, name = "Commander Drald",         side = "Alliance", quests = { 54309 },        toys = { 166790 } },
     { npc = 149659, name = "Orwell Stevenson",        side = "Alliance", quests = { 54889 } },
-    { npc = 147435, name = "Thelar Moonstrike",       side = "Horde",    quests = { 54252 } },
-    { npc = 148103, name = "Sapper Odette",           side = "Horde",    quests = { 54452 } },
+    { npc = 147435, name = "Thelar Moonstrike",       side = "Horde",    quests = { 54252 },        toys = { 166790 } },
+    { npc = 148103, name = "Sapper Odette",           side = "Horde",    quests = { 54452 },        toys = { 166788 } },
     { npc = 149662, name = "Grimhorn",                side = "Horde",    quests = { 54891 } },
 }
 
@@ -445,9 +447,18 @@ local function PetCount(itemID)
     return C_PetJournal.GetNumCollectedInfo(speciesID)
 end
 
+local function IsToyOwned(itemID)
+    if not PlayerHasToy then
+        return nil
+    end
+    return PlayerHasToy(itemID) and true or false
+end
+
 local function DropOwned(kind, itemID)
     if kind == "mount" then
         return IsMountOwned(itemID)
+    elseif kind == "toy" then
+        return IsToyOwned(itemID)
     end
     local collected = PetCount(itemID)
     if collected == nil then
@@ -784,23 +795,27 @@ local function NewCheck(label, key, anchorTo, x)
     return check
 end
 
-popup.showAll = NewCheck("Show rares with no mount or pet", "darkshoreShowAll", popup.subtitle, -4)
+popup.showAll = NewCheck("Show rares with no mount, pet or toy", "darkshoreShowAll", popup.subtitle, -4)
 popup.hideCollected = NewCheck("Hide collected", "darkshoreHideCollected", popup.subtitle, 230)
 
 popup.header = CreateFrame("Frame", nil, popup)
 popup.header:SetPoint("TOPLEFT", 12, -84)
 popup.header:SetSize(POPUP_WIDTH - 24, ROW_HEIGHT)
 
+-- Starting column positions; Refresh widens them to fit the longest text.
 local COLUMN_RARE, COLUMN_DROP, COLUMN_STATUS = 0, 170, 360
+local COLUMN_GAP = 16
+local ICON_SPACE = 20
 
 local function HeaderText(x, text)
     local fs = popup.header:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     fs:SetPoint("LEFT", x, 0)
     fs:SetText(text)
+    return fs
 end
-HeaderText(COLUMN_RARE, "Rare")
-HeaderText(COLUMN_DROP, "Drop")
-HeaderText(COLUMN_STATUS, "This character")
+popup.headerRare = HeaderText(COLUMN_RARE, "Rare")
+popup.headerDrop = HeaderText(COLUMN_DROP, "Drop")
+popup.headerStatus = HeaderText(COLUMN_STATUS, "This character")
 
 popup.footer = popup:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 popup.footer:SetJustifyH("LEFT")
@@ -822,7 +837,6 @@ local function GetRow(index)
 
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.name:SetPoint("LEFT", COLUMN_RARE, 0)
-    row.name:SetWidth(COLUMN_DROP - 6)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
 
@@ -836,7 +850,6 @@ local function GetRow(index)
     row.drop.icon:SetPoint("LEFT")
     row.drop.text = row.drop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.drop.text:SetPoint("LEFT", row.drop.icon, "RIGHT", 4, 0)
-    row.drop.text:SetPoint("RIGHT")
     row.drop.text:SetJustifyH("LEFT")
     row.drop.text:SetWordWrap(false)
     row.drop:SetScript("OnEnter", function(self)
@@ -874,8 +887,8 @@ end
 
 local function DropLabel(kind, itemID)
     local name = ItemName(itemID)
-    if kind == "mount" then
-        local owned = IsMountOwned(itemID)
+    if kind == "mount" or kind == "toy" then
+        local owned = DropOwned(kind, itemID)
         if owned then
             return name .. " |cff3fe04f(owned)|r", true
         end
@@ -897,6 +910,7 @@ local function BuildEntries()
     local sections = {
         { title = "Mounts", entries = {} },
         { title = "Pets", entries = {} },
+        { title = "Toys", entries = {} },
         { title = "Other rares", entries = {} },
     }
 
@@ -904,7 +918,7 @@ local function BuildEntries()
         if CanFight(rare, faction) then
             local looted = IsRareLooted(rare)
             local hasDrop = false
-            for _, pair in ipairs({ { "mount", rare.mounts, 1 }, { "pet", rare.pets, 2 } }) do
+            for _, pair in ipairs({ { "mount", rare.mounts, 1 }, { "pet", rare.pets, 2 }, { "toy", rare.toys, 3 } }) do
                 local kind, items, slot = pair[1], pair[2], pair[3]
                 for _, itemID in ipairs(items or {}) do
                     hasDrop = true
@@ -914,7 +928,7 @@ local function BuildEntries()
                 end
             end
             if not hasDrop and showAll then
-                table.insert(sections[3].entries, { rare = rare, looted = looted })
+                table.insert(sections[4].entries, { rare = rare, looted = looted })
             end
         end
     end
@@ -985,8 +999,45 @@ function popup:Refresh()
         y = y + ROW_HEIGHT
     end
 
+    -- Size the columns to the longest rare name and drop name so nothing is cut off.
+    local function TextWidth(fs)
+        local text = fs:GetText()
+        if not text or text == "" then
+            return 0
+        end
+        local width = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+        return math.ceil(width or 0)
+    end
+
+    local nameWidth = TextWidth(self.headerRare)
+    local dropWidth = TextWidth(self.headerDrop)
+    local statusWidth = TextWidth(self.headerStatus)
+    for i = 1, index do
+        local row = self.rows[i]
+        nameWidth = math.max(nameWidth, TextWidth(row.name))
+        if row.drop:IsShown() then
+            dropWidth = math.max(dropWidth, ICON_SPACE + TextWidth(row.drop.text))
+        end
+        statusWidth = math.max(statusWidth, TextWidth(row.status))
+    end
+
+    local dropX = nameWidth + COLUMN_GAP
+    local statusX = dropX + dropWidth + COLUMN_GAP
+    local innerWidth = math.max(POPUP_WIDTH - 24, statusX + statusWidth)
+    self:SetWidth(innerWidth + 24)
+    self.header:SetWidth(innerWidth)
+    self.headerDrop:SetPoint("LEFT", dropX, 0)
+    self.headerStatus:SetPoint("LEFT", statusX, 0)
+    for i = 1, index do
+        local row = self.rows[i]
+        row:SetWidth(innerWidth)
+        row.drop:SetPoint("LEFT", dropX, 0)
+        row.drop:SetWidth(dropWidth)
+        row.status:SetPoint("LEFT", statusX, 0)
+    end
+
     local store = DarkshoreStore()
-    local note = "Loot comes back when Darkshore changes hands, not at the daily or weekly reset."
+    local note = "Loot comes back when Darkshore changes hands, not at the daily or weekly reset.\nRares for one faction only spawn while that faction controls Darkshore."
     local last = FormatDate(store.lastReset)
     if last then
         note = note .. "\nLast reset seen: " .. WHITE .. last .. ENDC
@@ -998,6 +1049,7 @@ function popup:Refresh()
     else
         note = note .. "\nLast reset seen: not yet. The tracker notes the date when it sees one."
     end
+    self.footer:SetWidth(innerWidth)
     self.footer:SetText(note)
     self.footer:ClearAllPoints()
     self.footer:SetPoint("TOPLEFT", 12, -(y + 8))
