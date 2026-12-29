@@ -1,0 +1,16 @@
+# Release packaging config for the BigWigs packager (.github/workflows/release.yml).
+# The zip contains a single top-level "BfAAssaultTracker" folder so it can be
+# extracted straight into Interface\AddOns.
+package-as: BfAAssaultTracker
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - .github
+  - .gitignore
+  - .pkgmeta
+  - AGENTS.md
+  - CLAUDE.md
+  - README.md

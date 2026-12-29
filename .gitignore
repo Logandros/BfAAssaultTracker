@@ -1,0 +1,9 @@
+.cursor/
+.claude/settings.local.json
+*.bak
+*.tmp
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+*.zip

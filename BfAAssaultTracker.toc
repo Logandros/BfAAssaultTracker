@@ -1,0 +1,14 @@
+## Interface: 120105, 120107
+## Title: |cff00bfffBfA Assault Tracker|r
+## Notes: Current and upcoming N'Zoth assaults in Uldum and the Vale of Eternal Blossoms. Based on Vale Assault Tracker by Meleager @ Saurfang OCE: https://www.curseforge.com/wow/addons/vale-assault-tracker-nzoth-assaults
+## Author: Flavaflav @ Mug'thol US
+## Version: v2.0
+## IconTexture: Interface\Icons\achievement_zone_valeofeternalblossoms
+## SavedVariables: BfAAssaultTrackerDB
+## Category: Map
+
+## X-Category: Battle for Azeroth
+## X-Website: https://www.curseforge.com/wow/addons/vale-assault-tracker-nzoth-assaults
+## X-Curse-Project-ID: 1463659
+
+BfAAssaultTracker.lua
